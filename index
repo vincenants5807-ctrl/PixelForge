@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PixelForge - 像素艺术绘图板</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            background: #0c0c14;
+            color: #c8cdd4;
+            height: 100vh;
+            display: flex; flex-direction: column;
+            overflow: hidden;
+            user-select: none;
+        }
+        header {
+            background: #12121e;
+            border-bottom: 1px solid #1e1e30;
+            padding: 8px 16px;
+            display: flex; justify-content: space-between; align-items: center;
+            flex-shrink: 0;
+        }
+        .logo { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+        .logo span { background: linear-gradient(135deg, #f472b6, #818cf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .header-btns { display: flex; gap: 4px; }
+        .hb {
+            padding: 6px 14px; background: #1e1e30;
+            border: 1px solid #2d2d44; color: #8892a8;
+            border-radius: 6px; cursor: pointer; font-size: 11px; transition: 0.2s;
+        }
+        .hb:hover { background: #2d2d44; color: white; }
+        .hb.primary { background: #818cf8; color: white; border-color: #818cf8; }
+        .hb.primary:hover { background: #6366f1; }
+
+        .main { flex: 1; display: flex; overflow: hidden; }
+
+        /* 左工具栏 */
+        .tool-panel {
+            width: 52px; background: #12121e;
+            border-right: 1px solid #1e1e30;
+            padding: 8px 6px;
+            display: flex; flex-direction: column; gap: 3px;
+            align-items: center; flex-shrink: 0;
+        }
+        .tool-btn {
+            width: 40px; height: 40px;
+            background: transparent; border: 1px solid transparent;
+            color: #6b7280; border-radius: 8px;
+            cursor: pointer; font-size: 18px;
+            display: flex; align-items: center; justify-content: center;
+            transition: 0.15s;
+        }
+        .tool-btn:hover { background: #1e1e30; color: #aaa; }
+        .tool-btn.active { background: #818cf820; border-color: #818cf8; color: #818cf8; }
+        .tool-sep { width: 30px; height: 1px; background: #1e1e30; margin: 4px 0; }
+
+        /* 画布区 */
+        .canvas-area {
+            flex: 1; display: flex; align-items: center; justify-content: center;
+            background: #0a0a12;
+            position: relative;
+            overflow: hidden;
+        }
+        #pixelCanvas {
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            border: 1px solid #1e1e30;
+            cursor: crosshair;
+            box-shadow: 0 0 60px rgba(129,140,248,0.05);
+        }
+        .canvas-info {
+            position: absolute; bottom: 12px; left: 12px;
+            font-size: 11px; color: #333;
+            display: flex; gap: 12px;
+        }
+        .zoom-info {
+            position: absolute; bottom: 12px; right: 12px;
+            font-size: 11px; color: #333;
+            display: flex; gap: 6px; align-items: center;
+        }
+        .zoom-btn {
+            width: 24px; height: 24px;
+            background: #1e1e30; border: 1px solid #2d2d44;
+            color: #6b7280; border-radius: 4px; cursor: pointer;
+            font-size: 14px; display: flex; align-items: center; justify-content: center;
+        }
+        .zoom-btn:hover { color: white; }
+
+        /* 右面板 */
+        .right-panel {
+            width: 240px; background: #12121e;
+            border-left: 1px solid #1e1e30;
+            display: flex; flex-direction: column;
+            flex-shrink: 0; overflow-y: auto;
+        }
+        .rp-section {
+            padding: 14px;
+            border-bottom: 1px solid #1e1e30;
+        }
+        .rp-title { font-size: 11px; font-weight: 600; color: #4a5568; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+
+        /* 颜色选择 */
+        .color-preview {
+            display: flex; gap: 8px; align-items: center; margin-bottom: 12px;
+        }
+        .color-current {
+            width: 40px; height: 40px; border-radius: 8px;
+            border: 2px solid #2d2d44;
+            position: relative;
+        }
+        .color-current::after {
+            content: ''; position: absolute;
+            inset: 0; border-radius: 6px;
+            background: inherit;
+        }
+        .color-hex {
+            font-family: monospace; font-size: 13px; color: #8892a8;
+        }
+        .color-input {
+            width: 0; height: 0; opacity: 0; position: absolute;
+        }
+        .palette {
+            display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px;
+        }
+        .pal-color {
+            width: 100%; aspect-ratio: 1;
+            border-radius: 4px; cursor: pointer;
+            border: 2px solid transparent;
+            transition: 0.15s;
+        }
+        .pal-color:hover { transform: scale(1.15); z-index: 2; }
+        .pal-color.active { border-color: white; }
+
+        /* 图层预览 */
+        .layer-item {
+            display: flex; align-items: center; gap: 8px;
+            padding: 8px 10px; border-radius: 6px; margin-bottom: 4px;
+            cursor: pointer; transition: 0.15s;
+        }
+        .layer-item:hover { background: #1e1e30; }
+        .layer-item.active { background: #1e1e30; border: 1px solid #2d2d44; }
+        .layer-thumb {
+            width: 32px; height: 32px;
+            background: #0a0a12; border-radius: 4px;
+            border: 1px solid #2d2d44;
+            image-rendering: pixelated;
+        }
+        .layer-name { font-size: 12px; flex: 1; }
+        .layer-vis {
+            background: none; border: none; color: #4a5568;
+            cursor: pointer; font-size: 14px;
+        }
+        .layer-vis:hover { color: #818cf8; }
+
+        /* 尺寸设置 */
+        .size-row { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+        .size-input {
+            width: 60px; padding: 6px 8px;
+            background: #0d0d18; border: 1px solid #1e1e30;
+            color: #c8cdd4; border-radius: 4px; font-size: 12px;
+            text-align: center; outline: none;
+        }
+        .size-input:focus { border-color: #818cf8; }
+        .size-x { color: #4a5568; font-size: 12px; }
+
+        /* 画笔大小 */
+        .brush-sizes { display: flex; gap: 6px; flex-wrap: wrap; }
+        .brush-dot {
+            width: 32px; height: 32px;
+            background: #0d0d18; border: 1px solid #1e1e30;
+            border-radius: 6px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            transition: 0.15s;
+        }
+        .brush-dot:hover { border-color: #333; }
+        .brush-dot.active { border-color: #818cf8; }
+        .brush-dot-inner {
+            background: #8892a8; border-radius: 50%;
+        }
+
+        /* 动画帧 */
+        .frames-row {
+            display: flex; gap: 4px; flex-wrap: wrap;
+        }
+        .frame-thumb {
+            width: 48px; height: 48px;
+            background: #0a0a12; border: 2px solid #1e1e30;
+            border-radius: 6px; cursor: pointer;
+            image-rendering: pixelated;
+            transition: 0.15s;
+        }
+        .frame-thumb:hover { border-color: #333; }
+        .frame-thumb.active { border-color: #818cf8; }
+        .add-frame {
+            width: 48px; height: 48px;
+            background: transparent; border: 2px dashed #1e1e30;
+            border-radius: 6px; cursor: pointer;
+            color: #333; font-size: 18px;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .add-frame:hover { border-color: #333; color: #666; }
+
+        .toast {
+            position: fixed; bottom: 30px; left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: #12121e; border: 1px solid #2d2d44;
+            color: white; padding: 10px 24px; border-radius: 10px;
+            font-size: 13px; opacity: 0; transition: 0.3s; z-index: 200;
+        }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="logo">🎨 Pixel<span>Forge</span></div>
+        <div class="header-btns">
+            <button class="hb" onclick="newProject()">📄 新建</button>
+            <button class="hb" onclick="undo()">↩ 撤销</button>
+            <button class="hb" onclick="redo()">↪ 重做</button>
+            <button class="hb" onclick="clearCanvas()">🗑 清空</button>
+            <button class="hb" onclick="exportPNG()">🖼 导出 PNG</button>
+            <button class="hb" onclick="exportGIF()">🎞 导出 GIF</button>
+            <button class="hb primary" onclick="saveProject()">💾 保存</button>
+        </div>
+    </header>
+
+    <div class="main">
+        <!-- 工具栏 -->
+        <div class="tool-panel">
+            <button class="tool-btn active" data-tool="pencil" onclick="setTool('pencil')" title="画笔 (B)">✏️</button>
+            <button class="tool-btn" data-tool="eraser" onclick="setTool('eraser')" title="橡皮 (E)">🧹</button>
+            <button class="tool-btn" data-tool="fill" onclick="setTool('fill')" title="油漆桶 (G)">🪣</button>
+            <button class="tool-btn" data-tool="picker" onclick="setTool('picker')" title="取色器 (I)">💉</button>
+            <div class="tool-sep"></div>
+            <button class="tool-btn" data-tool="line" onclick="setTool('line')" title="直线 (L)">📏</button>
+            <button class="tool-btn" data-tool="rect" onclick="setTool('rect')" title="矩形 (R)">⬜</button>
+            <button class="tool-btn" data-tool="circle" onclick="setTool('circle')" title="圆形 (C)">⭕</button>
+            <div class="tool-sep"></div>
+            <button class="tool-btn" data-tool="move" onclick="setTool('move')" title="移动 (V)">✋</button>
+            <button class="tool-btn" data-tool="select" onclick="setTool('select')" title="选择 (M)">⬚</button>
+            <div class="tool-sep"></div>
+            <button class="tool-btn" onclick="mirrorH()" title="水平镜像">↔️</button>
+            <button class="tool-btn" onclick="mirrorV()" title="垂直镜像">↕️</button>
+            <button class="tool-btn" onclick="rotateCW()" title="顺时针旋转">🔄</button>
+        </div>
+
+        <!-- 画布 -->
+        <div class="canvas-area" id="canvasArea">
+            <canvas id="pixelCanvas"></canvas>
+            <div class="canvas-info">
+                <span id="coordInfo">X: 0  Y: 0</span>
+                <span id="sizeInfo">32 × 32</span>
+            </div>
+            <div class="zoom-info">
+                <button class="zoom-btn" onclick="zoomOut()">−</button>
+                <span id="zoomLevel">×12</span>
+                <button class="zoom-btn" onclick="zoomIn()">+</button>
+            </div>
+        </div>
+
+        <!-- 右面板 -->
+        <div class="right-panel">
+            <!-- 颜色 -->
+            <div class="rp-section">
+                <div class="rp-title">🎨 颜色</div>
+                <div class="color-preview">
+                    <div class="color-current" id="colorPreview" onclick="document.getElementById('colorPicker').click()"></div>
+                    <span class="color-hex" id="colorHex">#FFFFFF</span>
+                    <input type="color" class="color-input" id="colorPicker" value="#ffffff" onchange="setColor(this.value)">
+                </div>
+                <div class="palette" id="palette"></div>
+            </div>
+
+            <!-- 画笔大小 -->
+            <div class="rp-section">
+                <div class="rp-title">✏️ 画笔大小</div>
+                <div class="brush-sizes" id="brushSizes"></div>
+            </div>
+
+            <!-- 画布尺寸 -->
+            <div class="rp-section">
+                <div class="rp-title">📐 画布尺寸</div>
+                <div class="size-row">
+                    <input class="size-input" id="sizeW" type="number" value="32" min="4" max="128">
+                    <span class="size-x">×</span>
+                    <input class="size-input" id="sizeH" type="number" value="32" min="4" max="128">
+                    <button class="hb" onclick="resizeCanvas()">应用</button>
+                </div>
+            </div>
+
+            <!-- 帧动画 -->
+            <div class="rp-section">
+                <div class="rp-title">🎞 帧动画</div>
+                <div class="frames-row" id="framesRow"></div>
+                <div style="margin-top: 8px; display:flex; gap:4px;">
+                    <button class="hb" onclick="playAnimation()">▶ 播放</button>
+                    <button class="hb" onclick="stopAnimation()">⏹ 停止</button>
+                </div>
+            </div>
+
+            <!-- 图层 -->
+            <div class="rp-section">
+                <div class="rp-title">📚 图层</div>
+                <div id="layerList"></div>
+                <button class="hb" style="width:100%;margin-top:8px;" onclick="addLayer()">＋ 添加图层</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // ========== 状态 ==========
+        let gridW = 32, gridH = 32;
+        let pixelSize = 12;
+        let currentTool = 'pencil';
+        let currentColor = '#ffffff';
+        let brushSize = 1;
+        let isDrawing = false;
+        let startPos = null;
+
+        // 帧 & 图层
+        let frames = [{ layers: [createEmptyGrid()] }];
+        let currentFrame = 0;
+        let currentLayer = 0;
+        let animInterval = null;
+
+        // 撤销系统
+        let undoStack = [];
+        let redoStack = [];
+
+        const PALETTE = [
+            '#000000','#1d2b53','#7e2553','#008751','#ab5236','#5f574f','#c2c3c7','#fff1e8',
+            '#ff004d','#ffa300','#ffec27','#00e436','#29adff','#83769c','#ff77a8','#ffccaa',
+            '#ffffff','#1a1c2c','#5d275d','#b13e53','#ef7d57','#ffcd75','#a7f070','#38b764',
+            '#257179','#29366f','#3b5dc9','#41a6f6','#73eff7','#f4f4f4','#94b0c2','#566c86',
+        ];
+
+        // ========== Canvas ==========
+        const canvas = document.getElementById('pixelCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function createEmptyGrid() {
+            return Array.from({ length: gridH }, () => Array(gridW).fill(null));
+        }
+
+        function initCanvas() {
+            canvas.width = gridW * pixelSize;
+            canvas.height = gridH * pixelSize;
+            document.getElementById('sizeInfo').textContent = `${gridW} × ${gridH}`;
+            render();
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 棋盘格背景
+            for (let y = 0; y < gridH; y++) {
+                for (let x = 0; x < gridW; x++) {
+                    ctx.fillStyle = (x + y) % 2 === 0 ? '#1a1a2e' : '#16162a';
+                    ctx.fillRect(x * pixelSize, y * pixelSize, pixelSize, pixelSize);
+                }
+            }
+
+            // 绘制所有图层
+            const frame = frames[currentFrame];
+            frame.layers.forEach((layer, li) => {
+                for (let y = 0; y < gridH; y++) {
+                    for (let x = 0; x < gridW; x++) {
+                        if (layer[y] && layer[y][x]) {
+                            ctx.fillStyle = layer[y][x];
+                            ctx.fillRect(x * pixelSize, y * pixelSize, pixelSize, pixelSize);
+                        }
+                    }
+                }
+            });
+
+            // 网格线
+            if (pixelSize >= 6) {
+                ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+                ctx.lineWidth = 0.5;
+                for (let x = 0; x <= gridW; x++) {
+                    ctx.beginPath(); ctx.moveTo(x * pixelSize, 0); ctx.lineTo(x * pixelSize, gridH * pixelSize); ctx.stroke();
+                }
+                for (let y = 0; y <= gridH; y++) {
+                    ctx.beginPath(); ctx.moveTo(0, y * pixelSize); ctx.lineTo(gridW * pixelSize, y * pixelSize); ctx.stroke();
+                }
+            }
+        }
+
+        // ========== 绘制逻辑 ==========
+        function getGridPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const x = Math.floor((e.clientX - rect.left) / pixelSize);
+            const y = Math.floor((e.clientY - rect.top) / pixelSize);
+            return { x: Math.max(0, Math.min(gridW - 1, x)), y: Math.max(0, Math.min(gridH - 1, y)) };
+        }
+
+        function setPixel(x, y, color) {
+            const layer = frames[currentFrame].layers[currentLayer];
+            if (!layer) return;
+            const half = Math.floor(brushSize / 2);
+            for (let dy = -half; dy <= half; dy++) {
+                for (let dx = -half; dx <= half; dx++) {
+                    const px = x + dx, py = y + dy;
+                    if (px >= 0 && px < gridW && py >= 0 && py < gridH) {
+                        layer[py][px] = color;
+                    }
+                }
+            }
+        }
+
+        function floodFill(startX, startY, newColor) {
+            const layer = frames[currentFrame].layers[currentLayer];
+            const targetColor = layer[startY][startX];
+            if (targetColor === newColor) return;
+
+            const stack = [[startX, startY]];
+            const visited = new Set();
+
+            while (stack.length > 0) {
+                const [x, y] = stack.pop();
+                const key = `${x},${y}`;
+                if (visited.has(key)) continue;
+                if (x < 0 || x >= gridW || y < 0 || y >= gridH) continue;
+                if (layer[y][x] !== targetColor) continue;
+
+                visited.add(key);
+                layer[y][x] = newColor;
+                stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+            }
+        }
+
+        function drawLine(x0, y0, x1, y1, color) {
+            const dx = Math.abs(x1 - x0);
+            const dy = Math.abs(y1 - y0);
+            const sx = x0 < x1 ? 1 : -1;
+            const sy = y0 < y1 ? 1 : -1;
+            let err = dx - dy;
+
+            while (true) {
+                setPixel(x0, y0, color);
+                if (x0 === x1 && y0 === y1) break;
+                const e2 = 2 * err;
+                if (e2 > -dy) { err -= dy; x0 += sx; }
+                if (e2 < dx) { err += dx; y0 += sy; }
+            }
+        }
+
+        function drawRect(x0, y0, x1, y1, color) {
+            const minX = Math.min(x0, x1), maxX = Math.max(x0, x1);
+            const minY = Math.min(y0, y1), maxY = Math.max(y0, y1);
+            for (let x = minX; x <= maxX; x++) { setPixel(x, minY, color); setPixel(x, maxY, color); }
+            for (let y = minY; y <= maxY; y++) { setPixel(minX, y, color); setPixel(maxX, y, color); }
+        }
+
+        function drawCircle(cx, cy, rx, ry, color) {
+            for (let angle = 0; angle < 360; angle += 1) {
+                const rad = angle * Math.PI / 180;
+                const x = Math.round(cx + rx * Math.cos(rad));
+                const y = Math.round(cy + ry * Math.sin(rad));
+                if (x >= 0 && x < gridW && y >= 0 && y < gridH) {
+                    setPixel(x, y, color);
+                }
+            }
+        }
+
+        // ========== 事件 ==========
+        canvas.addEventListener('mousedown', (e) => {
+            isDrawing = true;
+            const pos = getGridPos(e);
+            startPos = pos;
+            pushUndo();
+
+            if (currentTool === 'pencil') {
+                setPixel(pos.x, pos.y, currentColor);
+                render();
+            } else if (currentTool === 'eraser') {
+                setPixel(pos.x, pos.y, null);
+                render();
+            } else if (currentTool === 'fill') {
+                floodFill(pos.x, pos.y, currentColor);
+                render();
+            } else if (currentTool === 'picker') {
+                const layer = frames[currentFrame].layers[currentLayer];
+                const c = layer[pos.y][pos.x];
+                if (c) { setColor(c); }
+            }
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            const pos = getGridPos(e);
+            document.getElementById('coordInfo').textContent = `X: ${pos.x}  Y: ${pos.y}`;
+
+            if (!isDrawing) return;
+
+            if (currentTool === 'pencil') {
+                setPixel(pos.x, pos.y, currentColor);
+                render();
+            } else if (currentTool === 'eraser') {
+                setPixel(pos.x, pos.y, null);
+                render();
+            }
+        });
+
+        canvas.addEventListener('mouseup', (e) => {
+            if (!isDrawing) return;
+            isDrawing = false;
+            const pos = getGridPos(e);
+
+            if (currentTool === 'line' && startPos) {
+                drawLine(startPos.x, startPos.y, pos.x, pos.y, currentColor);
+                render();
+            } else if (currentTool === 'rect' && startPos) {
+                drawRect(startPos.x, startPos.y, pos.x, pos.y, currentColor);
+                render();
+            } else if (currentTool === 'circle' && startPos) {
+                const rx = Math.abs(pos.x - startPos.x);
+                const ry = Math.abs(pos.y - startPos.y);
+                drawCircle(startPos.x, startPos.y, rx, ry, currentColor);
+                render();
+            }
+            startPos = null;
+            renderFrames();
+        });
+
+        canvas.addEventListener('mouseleave', () => { isDrawing = false; });
+
+        // 阻止右键
+        canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        // ========== 工具 ==========
+        function setTool(tool) {
+            currentTool = tool;
+            document.querySelectorAll('.tool-btn[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
+        }
+
+        function setColor(color) {
+            currentColor = color;
+            document.getElementById('colorPreview').style.background = color;
+            document.getElementById('colorHex').textContent = color.toUpperCase();
+            document.getElementById('colorPicker').value = color;
+            document.querySelectorAll('.pal-color').forEach(el => el.classList.toggle('active', el.dataset.color === color));
+        }
+
+        // ========== 调色盘 ==========
+        function renderPalette() {
+            document.getElementById('palette').innerHTML = PALETTE.map(c =>
+                `<div class="pal-color ${currentColor === c ? 'active' : ''}" style="background:${c};" data-color="${c}" onclick="setColor('${c}')"></div>`
+            ).join('');
+        }
+
+        // ========== 画笔大小 ==========
+        function renderBrushSizes() {
+            const sizes = [1, 2, 3, 4, 5];
+            document.getElementById('brushSizes').innerHTML = sizes.map(s =>
+                `<div class="brush-dot ${brushSize === s ? 'active' : ''}" onclick="setBrushSize(${s})">
+                    <div class="brush-dot-inner" style="width:${s*4+2}px;height:${s*4+2}px;"></div>
+                </div>`
+            ).join('');
+        }
+
+        function setBrushSize(s) {
+            brushSize = s;
+            renderBrushSizes();
+        }
+
+        // ========== 缩放 ==========
+        function zoomIn() { pixelSize = Math.min(32, pixelSize + 2); initCanvas(); document.getElementById('zoomLevel').textContent = `×${pixelSize}`; }
+        function zoomOut() { pixelSize = Math.max(3, pixelSize - 2); initCanvas(); document.getElementById('zoomLevel').textContent = `×${pixelSize}`; }
+
+        // ========== 画布操作 ==========
+        function resizeCanvas() {
+            const w = parseInt(document.getElementById('sizeW').value) || 32;
+            const h = parseInt(document.getElementById('sizeH').value) || 32;
+            gridW = Math.max(4, Math.min(128, w));
+            gridH = Math.max(4, Math.min(128, h));
+            frames = [{ layers: [createEmptyGrid()] }];
+            currentFrame = 0; currentLayer = 0;
+            initCanvas();
+            renderFrames();
+            renderLayers();
+            showToast(`📐 画布已调整为 ${gridW}×${gridH}`);
+        }
+
+        function clearCanvas() {
+            pushUndo();
+            frames[currentFrame].layers[currentLayer] = createEmptyGrid();
+            render();
+            showToast('🗑 图层已清空');
+        }
+
+        function newProject() {
+            if (!confirm('确定新建项目？当前未保存内容将丢失')) return;
+            gridW = 32; gridH = 32;
+            frames = [{ layers: [createEmptyGrid()] }];
+            currentFrame = 0; currentLayer = 0;
+            undoStack = []; redoStack = [];
+            document.getElementById('sizeW').value = 32;
+            document.getElementById('sizeH').value = 32;
+            initCanvas(); renderFrames(); renderLayers();
+            showToast('📄 新项目已创建');
+        }
+
+        // ========== 变换 ==========
+        function mirrorH() {
+            pushUndo();
+            const layer = frames[currentFrame].layers[currentLayer];
+            for (let y = 0; y < gridH; y++) layer[y].reverse();
+            render(); showToast('↔️ 水平镜像');
+        }
+
+        function mirrorV() {
+            pushUndo();
+            const layer = frames[currentFrame].layers[currentLayer];
+            layer.reverse();
+            render(); showToast('↕️ 垂直镜像');
+        }
+
+        function rotateCW() {
+            pushUndo();
+            const layer = frames[currentFrame].layers[currentLayer];
+            const newGrid = createEmptyGrid();
+            for (let y = 0; y < gridH; y++) {
+                for (let x = 0; x < gridW; x++) {
+                    if (x < gridH && y < gridW) newGrid[x][gridW - 1 - y] = layer[y][x];
+                }
+            }
+            frames[currentFrame].layers[currentLayer] = newGrid;
+            render(); showToast('🔄 顺时针旋转');
+        }
+
+        // ========== 帧动画 ==========
+        function renderFrames() {
+            const row = document.getElementById('framesRow');
+            row.innerHTML = frames.map((f, i) => {
+                const thumbUrl = getFrameThumb(i);
+                return `<img class="frame-thumb ${i === currentFrame ? 'active' : ''}" src="${thumbUrl}" onclick="selectFrame(${i})">`;
+            }).join('') + `<div class="add-frame" onclick="addFrame()">+</div>`;
+        }
+
+        function getFrameThumb(fi) {
+            const tc = document.createElement('canvas');
+            tc.width = gridW; tc.height = gridH;
+            const tctx = tc.getContext('2d');
+            frames[fi].layers.forEach(layer => {
+                for (let y = 0; y < gridH; y++) {
+                    for (let x = 0; x < gridW; x++) {
+                        if (layer[y][x]) {
+                            tctx.fillStyle = layer[y][x];
+                            tctx.fillRect(x, y, 1, 1);
+                        }
+                    }
+                }
+            });
+            return tc.toDataURL();
+        }
+
+        function selectFrame(i) {
+            currentFrame = i;
+            currentLayer = 0;
+            render(); renderFrames(); renderLayers();
+        }
+
+        function addFrame() {
+            frames.push({ layers: [createEmptyGrid()] });
+            currentFrame = frames.length - 1;
+            currentLayer = 0;
+            render(); renderFrames(); renderLayers();
+            showToast(`🎞 帧 ${frames.length} 已添加`);
+        }
+
+        function playAnimation() {
+            if (frames.length < 2) { showToast('⚠️ 至少需要 2 帧'); return; }
+            stopAnimation();
+            let fi = 0;
+            animInterval = setInterval(() => {
+                currentFrame = fi % frames.length;
+                render(); renderFrames();
+                fi++;
+            }, 150);
+            showToast('▶ 播放中...');
+        }
+
+        function stopAnimation() {
+            if (animInterval) { clearInterval(animInterval); animInterval = null; }
+        }
+
+        // ========== 图层 ==========
+        function renderLayers() {
+            const frame = frames[currentFrame];
+            document.getElementById('layerList').innerHTML = frame.layers.map((l, i) =>
+                `<div class="layer-item ${i === currentLayer ? 'active' : ''}" onclick="currentLayer=${i};renderLayers();">
+                    <img class="layer-thumb" src="${getLayerThumb(i)}">
+                    <span class="layer-name">图层 ${i + 1}</span>
+                    ${frame.layers.length > 1 ? `<button class="layer-vis" onclick="event.stopPropagation();removeLayer(${i})">🗑</button>` : ''}
+                </div>`
+            ).join('');
+        }
+
+        function getLayerThumb(li) {
+            const tc = document.createElement('canvas');
+            tc.width = gridW; tc.height = gridH;
+            const tctx = tc.getContext('2d');
+            const layer = frames[currentFrame].layers[li];
+            for (let y = 0; y < gridH; y++) {
+                for (let x = 0; x < gridW; x++) {
+                    if (layer[y][x]) { tctx.fillStyle = layer[y][x]; tctx.fillRect(x, y, 1, 1); }
+                }
+            }
+            return tc.toDataURL();
+        }
+
+        function addLayer() {
+            frames[currentFrame].layers.push(createEmptyGrid());
+            currentLayer = frames[currentFrame].layers.length - 1;
+            renderLayers(); showToast('📚 图层已添加');
+        }
+
+        function removeLayer(i) {
+            frames[currentFrame].layers.splice(i, 1);
+            currentLayer = Math.min(currentLayer, frames[currentFrame].layers.length - 1);
+            render(); renderLayers();
+        }
+
+        // ========== Undo/Redo ==========
+        function pushUndo() {
+            undoStack.push(JSON.stringify(frames));
+            if (undoStack.length > 40) undoStack.shift();
+            redoStack = [];
+        }
+        function undo() {
+            if (!undoStack.length) return;
+            redoStack.push(JSON.stringify(frames));
+            frames = JSON.parse(undoStack.pop());
+            render(); renderFrames(); renderLayers();
+        }
+        function redo() {
+            if (!redoStack.length) return;
+            undoStack.push(JSON.stringify(frames));
+            frames = JSON.parse(redoStack.pop());
+            render(); renderFrames(); renderLayers();
+        }
+
+        // ========== 导出 ==========
+        function exportPNG() {
+            const ec = document.createElement('canvas');
+            ec.width = gridW; ec.height = gridH;
+            const ectx = ec.getContext('2d');
+            frames[currentFrame].layers.forEach(layer => {
+                for (let y = 0; y < gridH; y++) for (let x = 0; x < gridW; x++) {
+                    if (layer[y][x]) { ectx.fillStyle = layer[y][x]; ectx.fillRect(x, y, 1, 1); }
+                }
+            });
+            const a = document.createElement('a');
+            a.download = `pixel-art-${gridW}x${gridH}.png`;
+            a.href = ec.toDataURL('image/png');
+            a.click();
+            showToast('🖼 PNG 已导出');
+        }
+
+        function exportGIF() {
+            showToast('🎞 GIF 导出需要 gif.js 库支持（当前导出所有帧为 PNG 序列）');
+            frames.forEach((f, i) => {
+                setTimeout(() => {
+                    currentFrame = i; render();
+                    if (i === frames.length - 1) exportPNG();
+                }, i * 100);
+            });
+        }
+
+        function saveProject() {
+            const data = { gridW, gridH, frames };
+            localStorage.setItem('pixelforge_data', JSON.stringify(data));
+            showToast('💾 项目已保存');
+        }
+
+        function loadProject() {
+            const s = localStorage.getItem('pixelforge_data');
+            if (s) {
+                const data = JSON.parse(s);
+                gridW = data.gridW; gridH = data.gridH; frames = data.frames;
+                document.getElementById('sizeW').value = gridW;
+                document.getElementById('sizeH').value = gridH;
+            }
+        }
+
+        // ========== 快捷键 ==========
+        document.addEventListener('keydown', (e) => {
+            if (e.target.tagName === 'INPUT') return;
+            const key = e.key.toLowerCase();
+            if (key === 'b') setTool('pencil');
+            if (key === 'e') setTool('eraser');
+            if (key === 'g') setTool('fill');
+            if (key === 'i') setTool('picker');
+            if (key === 'l') setTool('line');
+            if (key === 'r') setTool('rect');
+            if (key === 'c') setTool('circle');
+            if (key === 'v') setTool('move');
+            if ((e.ctrlKey || e.metaKey) && key === 'z') { e.preventDefault(); undo(); }
+            if ((e.ctrlKey || e.metaKey) && key === 'y') { e.preventDefault(); redo(); }
+            if ((e.ctrlKey || e.metaKey) && key === 's') { e.preventDefault(); saveProject(); }
+            if (key === '=' || key === '+') { e.preventDefault(); zoomIn(); }
+            if (key === '-') { e.preventDefault(); zoomOut(); }
+        });
+
+        // ========== 工具 ==========
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg; t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 2200);
+        }
+
+        // ========== 初始化 ==========
+        loadProject();
+        initCanvas();
+        renderPalette();
+        renderBrushSizes();
+        renderFrames();
+        renderLayers();
+        setColor('#ffffff');
+    </script>
+</body>
+</html>
